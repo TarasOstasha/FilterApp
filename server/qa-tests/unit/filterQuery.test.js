@@ -64,13 +64,19 @@ describe('parseProductPriceRange', function () {
     expect(parseProductPriceRange(',1000')).to.deep.equal({ minPrice: 0, maxPrice: 1000 });
   });
 
-  it('min-only with trailing comma', function () {
-    expect(parseProductPriceRange('500,')).to.deep.equal({ minPrice: 500, maxPrice: 0 });
+  it('min-only with trailing comma is open-ended high', function () {
+    const { OPEN_MAX_PRICE } = require('../../utils/filterQuery');
+    expect(parseProductPriceRange('500,')).to.deep.equal({
+      minPrice: 500,
+      maxPrice: OPEN_MAX_PRICE,
+    });
   });
 
-  it('returns null for empty input', function () {
+  it('returns null for empty or malformed input', function () {
     expect(parseProductPriceRange('')).to.equal(null);
     expect(parseProductPriceRange(null)).to.equal(null);
+    expect(parseProductPriceRange('abc,xyz')).to.equal(null);
+    expect(parseProductPriceRange('900,100')).to.equal(null);
   });
 });
 

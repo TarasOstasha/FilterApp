@@ -8,6 +8,7 @@
     "dev": "nodemon .",
     "test": "mocha",
     "test:watch": "mocha --watch",
+    "test:security": "mocha --no-config --require qa-tests/setup.js --timeout 120000 --exit --spec \"qa-tests/api/auth.security.test.js\" --spec \"qa-tests/api/admin.authz.test.js\" --spec \"qa-tests/api/public.smoke.test.js\" --spec \"qa-tests/api/imageProxy.security.test.js\" --spec \"qa-tests/unit/imageProxyUrl.test.js\" --spec \"qa-tests/unit/pagination.test.js\" --spec \"qa-tests/unit/setupSafety.test.js\" --spec \"qa-tests/unit/filterQuery.test.js\"",
     "test:api": "mocha --spec \"qa-tests/api/**/*.test.js\"",
     "test:api:flat": "node qa-tests/runApiTests.js flat-checkbox",
     "test:integration": "mocha --no-config --require qa-tests/setup.js --timeout 120000 --exit --spec \"qa-tests/integration/**/*.test.js\"",

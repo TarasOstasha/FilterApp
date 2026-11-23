@@ -63,3 +63,7 @@ function assertTestEnvironmentSafety() {
     }
   }
 }
+
+module.exports = {
+  assertTestEnvironmentSafety,
+};

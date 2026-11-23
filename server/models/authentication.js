@@ -25,9 +25,10 @@ module.exports = (sequelize) => {
     },
     {
       sequelize,
-      modelName: 'AdminUser',  
-      timestamps: false,    
-      underscored: true         
+      modelName: 'AdminUser',
+      tableName: 'admin_users',
+      timestamps: false,
+      underscored: true,
     }
   );
 

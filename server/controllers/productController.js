@@ -18,6 +18,7 @@ const {
   snapMinToBreakpoint,
   snapMaxToBreakpoint,
 } = require('../utils/priceBreakpoints');
+const { parsePagination } = require('../utils/pagination');
 
 
 module.exports.getAllProducts = async (req, res, next) => {
@@ -253,8 +254,7 @@ module.exports.getProducts = async (req, res, next) => {
   try {
     const filters = extractFiltersFromQuery(req.query);
     console.log(chalk.blue('getProducts called with filters:'), filters);
-    const limit = parseInt(req.query.limit, 10) || 27;
-    const offset = parseInt(req.query.offset, 10) || 0;
+    const { limit, offset } = parsePagination(req.query);
     const catId = req.query.catId || null;
     
     // Determine sort field and direction

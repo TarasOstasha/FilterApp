@@ -80,33 +80,47 @@ function appendCheckboxFilterJoins(joinClauses, replacements, fieldId, values, j
   return { joinClauses: clauses, joinIndex: idx };
 }
 
+/** Open upper bound for "min," style ranges (keeps SQL BETWEEN bindable). */
+const OPEN_MAX_PRICE = Number.MAX_SAFE_INTEGER;
+
 /**
  * Parse "Product Price" query value into numeric min/max for SQL BETWEEN.
  * - "min,max" — both bounds
  * - "min" only — min and max both set to min (avoids missing :maxPrice)
- * - ",max" / "min," — empty segment treated as 0
+ * - ",max" — min 0, max bound (prices are non-negative)
+ * - "min," — min bound, open max (unbounded high)
+ * - malformed / non-finite → null (skip filter)
  * @returns {{ minPrice: number, maxPrice: number } | null}
  */
 function parseProductPriceRange(rawValue) {
   if (rawValue == null || rawValue === '') return null;
 
   const segments = String(rawValue).split(',');
-  const parseSeg = (s) => {
+  const parseSeg = (s, { emptyAs } = {}) => {
     const trimmed = String(s ?? '').trim();
-    if (trimmed === '') return 0;
+    if (trimmed === '') return emptyAs;
     const n = parseFloat(trimmed);
-    return Number.isFinite(n) ? n : 0;
+    return Number.isFinite(n) ? n : null;
   };
 
   if (segments.length === 1) {
     const v = parseSeg(segments[0]);
+    if (v == null) return null;
     return { minPrice: v, maxPrice: v };
   }
 
-  return {
-    minPrice: parseSeg(segments[0]),
-    maxPrice: parseSeg(segments[1]),
-  };
+  const minRaw = String(segments[0] ?? '').trim();
+  const maxRaw = String(segments[1] ?? '').trim();
+
+  const minPrice = parseSeg(segments[0], { emptyAs: 0 });
+  const maxPrice = parseSeg(segments[1], {
+    emptyAs: minRaw !== '' && maxRaw === '' ? OPEN_MAX_PRICE : 0,
+  });
+
+  if (minPrice == null || maxPrice == null) return null;
+  if (minPrice > maxPrice) return null;
+
+  return { minPrice, maxPrice };
 }
 
 /** Fail fast when SQL placeholders lack bound values (Sequelize throws opaque errors otherwise). */
@@ -183,9 +197,8 @@ function buildFilterJoins({ filters, allFilterFields, fieldIdMap, excludeFieldNa
       joinClauses = appended.joinClauses;
       joinIndex = appended.joinIndex;
     } else if (fieldDef.field_type === 'range') {
-      const [min, max] = String(rawValue)
-        .split(',')
-        .map((v) => parseFloat(v) || 0);
+      const parsed = parseProductPriceRange(rawValue);
+      if (!parsed) continue;
       const alias = `pf_range${joinIndex}`;
 
       joinClauses += `
@@ -199,8 +212,8 @@ function buildFilterJoins({ filters, allFilterFields, fieldIdMap, excludeFieldNa
             BETWEEN :min${joinIndex} AND :max${joinIndex}
       `;
 
-      replacements[`min${joinIndex}`] = min;
-      replacements[`max${joinIndex}`] = max;
+      replacements[`min${joinIndex}`] = parsed.minPrice;
+      replacements[`max${joinIndex}`] = parsed.maxPrice;
       joinIndex++;
     }
   }
@@ -215,6 +228,7 @@ module.exports = {
   appendSearchTermsSql,
   parseCheckboxFilterValues,
   parseProductPriceRange,
+  OPEN_MAX_PRICE,
   assertSqlReplacements,
   singleCheckboxFilterJoinSql,
   appendCheckboxFilterJoins,
