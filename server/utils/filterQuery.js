@@ -96,10 +96,13 @@ function parseProductPriceRange(rawValue) {
   if (rawValue == null || rawValue === '') return null;
 
   const segments = String(rawValue).split(',');
+  // Strict: reject parseFloat partials like "500abc" → 500
+  const STRICT_NUMBER = /^-?\d+(\.\d+)?$/;
   const parseSeg = (s, { emptyAs } = {}) => {
     const trimmed = String(s ?? '').trim();
     if (trimmed === '') return emptyAs;
-    const n = parseFloat(trimmed);
+    if (!STRICT_NUMBER.test(trimmed)) return null;
+    const n = Number(trimmed);
     return Number.isFinite(n) ? n : null;
   };
 

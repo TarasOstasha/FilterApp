@@ -78,7 +78,15 @@ describe('parseProductPriceRange', function () {
     expect(parseProductPriceRange('abc,xyz')).to.equal(null);
     expect(parseProductPriceRange('900,100')).to.equal(null);
   });
+
+  it('rejects partial numeric tokens like 500abc (strict parse)', function () {
+    expect(parseProductPriceRange('500abc')).to.equal(null);
+    expect(parseProductPriceRange('500abc,1000')).to.equal(null);
+    expect(parseProductPriceRange('100,500abc')).to.equal(null);
+    expect(parseProductPriceRange('12.5.5,20')).to.equal(null);
+  });
 });
+
 
 describe('buildFilterJoins — Product Price', function () {
   it('always binds :minPrice and :maxPrice when SQL references them', function () {

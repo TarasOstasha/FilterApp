@@ -4,6 +4,10 @@
  */
 const path = require('path');
 const dotenv = require('dotenv');
+const {
+  assertConfiguredTestDbTarget,
+  assertLiveTestDbConnection,
+} = require('./helpers/assertTestDbTarget');
 
 process.env.NODE_ENV = 'test';
 
@@ -58,6 +62,8 @@ function assertTestEnvironmentSafety() {
     );
   }
 
+  assertConfiguredTestDbTarget(process.env);
+
   const databaseUrl = process.env.DATABASE_URL?.trim();
   if (databaseUrl) {
     const urlLower = databaseUrl.toLowerCase();
@@ -71,9 +77,32 @@ function assertTestEnvironmentSafety() {
         `Tests blocked: DATABASE_URL must reference a database whose name includes "${testDbMarker}".`
       );
     }
+
+    // Block obvious remote cloud hosts unless explicitly allowed
+    if (process.env.ALLOW_REMOTE_TEST_DB !== 'true') {
+      try {
+        const parsed = new URL(databaseUrl);
+        const host = parsed.hostname.toLowerCase();
+        if (host && host !== 'localhost' && host !== '127.0.0.1' && host !== '::1') {
+          throw new Error(
+            `Tests blocked: DATABASE_URL host "${host}" is not local. Set ALLOW_REMOTE_TEST_DB=true only for an isolated remote test DB.`
+          );
+        }
+      } catch (err) {
+        if (err.message.startsWith('Tests blocked:')) throw err;
+        throw new Error(`Tests blocked: invalid DATABASE_URL (${err.message})`);
+      }
+    }
   }
 }
 
-module.exports = {
-  assertTestEnvironmentSafety,
+// Verify the live connection target before any suite that uses the DB.
+exports.mochaHooks = {
+  async beforeAll() {
+    this.timeout(30000);
+    await assertLiveTestDbConnection(process.env);
+  },
 };
+
+module.exports.assertTestEnvironmentSafety = assertTestEnvironmentSafety;
+module.exports.assertLiveTestDbConnection = assertLiveTestDbConnection;

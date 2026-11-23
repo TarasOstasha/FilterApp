@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "server for filter-app xyzdisplays",
   "main": "index.js",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node .",
     "dev": "nodemon .",

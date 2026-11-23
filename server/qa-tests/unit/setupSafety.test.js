@@ -1,5 +1,9 @@
 const { expect } = require('chai');
 const { assertTestEnvironmentSafety } = require('../setup');
+const {
+  assertConfiguredTestDbTarget,
+  assertLiveTestDbConnection,
+} = require('../helpers/assertTestDbTarget');
 
 describe('Test database isolation', function () {
   it('enforces ALLOW_TEST_DATABASE and DB name marker in the loaded env', function () {
@@ -12,6 +16,30 @@ describe('Test database isolation', function () {
 
     expect(() => assertTestEnvironmentSafety()).to.not.throw();
   });
+
+  it('requires local DB_HOST unless ALLOW_REMOTE_TEST_DB is set', function () {
+    expect(() =>
+      assertConfiguredTestDbTarget({
+        ...process.env,
+        DB_HOST: 'db.example.com',
+        ALLOW_REMOTE_TEST_DB: undefined,
+      })
+    ).to.throw(/not a local address/i);
+
+    expect(() =>
+      assertConfiguredTestDbTarget({
+        ...process.env,
+        DB_HOST: '127.0.0.1',
+        ALLOW_REMOTE_TEST_DB: undefined,
+      })
+    ).to.not.throw();
+  });
+
+  it('verifies live connection current_database matches DB_NAME', async function () {
+    this.timeout(15000);
+    await assertLiveTestDbConnection(process.env);
+  });
+
 
   it('would reject a production-like DB name when marker does not match', function () {
     const originalName = process.env.DB_NAME;
