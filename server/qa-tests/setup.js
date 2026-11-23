@@ -48,6 +48,16 @@ function assertTestEnvironmentSafety() {
     );
   }
 
+  // Marker must be a substring convention (e.g. "_test"), not the entire DB name.
+  // Using marker=filter with DB_NAME=filter would also match production DBs named "filter".
+  if (testDbMarker.toLowerCase() === dbName.toLowerCase()) {
+    throw new Error(
+      `Tests blocked: TEST_DB_NAME_MARKER ("${testDbMarker}") must not equal DB_NAME. ` +
+        `Use a dedicated test database (e.g. filter_app_test) and marker "_test". ` +
+        `Set PRODUCTION_DB_NAME to your live database name for extra protection.`
+    );
+  }
+
   const databaseUrl = process.env.DATABASE_URL?.trim();
   if (databaseUrl) {
     const urlLower = databaseUrl.toLowerCase();

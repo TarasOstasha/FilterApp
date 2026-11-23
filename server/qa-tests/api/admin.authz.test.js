@@ -1,4 +1,7 @@
 const { expect } = require('chai');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const pool = require('../../config/dbConfig');
 const { getTestAgent } = require('../helpers/testServer');
 const { signTestToken, authHeader } = require('../helpers/authTestUtils');
@@ -9,8 +12,19 @@ describe('Administrative API authorization', function () {
   let agent;
   let token;
   let sampleCategoryId;
+  let tempEmbedSettingsPath;
+  let previousEmbedSettingsPath;
 
   before(async function () {
+    // Isolate embed-settings writes from the real app config file.
+    tempEmbedSettingsPath = path.join(
+      os.tmpdir(),
+      `filter-app-embed-settings-test-${process.pid}.json`
+    );
+    fs.writeFileSync(tempEmbedSettingsPath, JSON.stringify({ enabled: true }, null, 2), 'utf8');
+    previousEmbedSettingsPath = process.env.EMBED_SETTINGS_PATH;
+    process.env.EMBED_SETTINGS_PATH = tempEmbedSettingsPath;
+
     agent = getTestAgent();
     token = signTestToken({ id: 1, username: 'qa_authz_admin' });
 
@@ -20,6 +34,21 @@ describe('Administrative API authorization', function () {
     sampleCategoryId = rows[0]?.category_id;
     if (sampleCategoryId == null) {
       this.skip();
+    }
+  });
+
+  after(function () {
+    if (previousEmbedSettingsPath === undefined) {
+      delete process.env.EMBED_SETTINGS_PATH;
+    } else {
+      process.env.EMBED_SETTINGS_PATH = previousEmbedSettingsPath;
+    }
+    try {
+      if (tempEmbedSettingsPath && fs.existsSync(tempEmbedSettingsPath)) {
+        fs.unlinkSync(tempEmbedSettingsPath);
+      }
+    } catch (_err) {
+      // best-effort cleanup
     }
   });
 
@@ -129,15 +158,28 @@ describe('Administrative API authorization', function () {
     expect(delRes.status).to.equal(200);
   });
 
-  it('allows authorized embed settings update', async function () {
+  it('rejects unauthorized embed settings update', async function () {
+    const res = await agent.put('/api/embed-settings').send({ enabled: false });
+    expect(res.status).to.equal(401);
+  });
+
+  it('allows authorized embed settings update against isolated temp file', async function () {
     const getRes = await agent.get('/api/embed-settings');
     expect(getRes.status).to.equal(200);
-    const enabled = getRes.body.enabled !== false;
 
     const putRes = await agent
       .put('/api/embed-settings')
       .set(authHeader(token))
-      .send({ enabled });
+      .send({ enabled: false });
     expect(putRes.status).to.equal(200);
+    expect(putRes.body.enabled).to.equal(false);
+
+    const stored = JSON.parse(fs.readFileSync(tempEmbedSettingsPath, 'utf8'));
+    expect(stored.enabled).to.equal(false);
+
+    // Real app config must remain untouched.
+    const realPath = path.join(__dirname, '../../data/embed-settings.json');
+    const realSettings = JSON.parse(fs.readFileSync(realPath, 'utf8'));
+    expect(realSettings.enabled).to.not.equal(false);
   });
 });

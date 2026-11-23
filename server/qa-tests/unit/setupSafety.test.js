@@ -29,4 +29,25 @@ describe('Test database isolation', function () {
       }
     }
   });
+
+  it('rejects TEST_DB_NAME_MARKER equal to full DB_NAME', function () {
+    const originalName = process.env.DB_NAME;
+    const originalMarker = process.env.TEST_DB_NAME_MARKER;
+    const originalProd = process.env.PRODUCTION_DB_NAME;
+    try {
+      process.env.DB_NAME = 'filter';
+      process.env.TEST_DB_NAME_MARKER = 'filter';
+      delete process.env.PRODUCTION_DB_NAME;
+      expect(() => assertTestEnvironmentSafety()).to.throw(/must not equal DB_NAME/i);
+    } finally {
+      process.env.DB_NAME = originalName;
+      process.env.TEST_DB_NAME_MARKER = originalMarker;
+      if (originalProd === undefined) {
+        delete process.env.PRODUCTION_DB_NAME;
+      } else {
+        process.env.PRODUCTION_DB_NAME = originalProd;
+      }
+    }
+  });
 });
+
