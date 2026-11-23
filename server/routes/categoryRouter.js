@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { verifyJwt } = require('../middleware');
 const { categoryController, categoryAdminController } = require('../controllers');
 
 
@@ -8,13 +9,13 @@ const categoryRouter = Router();
 categoryRouter
     .route('/')
     .get(categoryController.getAllCategories)
-    .post(categoryAdminController.create);
+    .post(verifyJwt, categoryAdminController.create);
 
 categoryRouter
     .route('/by-category-id/:categoryId')
-    .get(categoryAdminController.getByCategoryId)
-    .put(categoryAdminController.updateByCategoryId)
-    .delete(categoryAdminController.deleteByCategoryId);
+    .get(verifyJwt, categoryAdminController.getByCategoryId)
+    .put(verifyJwt, categoryAdminController.updateByCategoryId)
+    .delete(verifyJwt, categoryAdminController.deleteByCategoryId);
 
 
 

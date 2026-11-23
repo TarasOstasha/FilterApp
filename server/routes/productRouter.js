@@ -1,5 +1,5 @@
 const { Router } = require('express');
-const { paginate } = require('../middleware');
+const { paginate, verifyJwt } = require('../middleware');
 const { productController, productAdminController } = require('../controllers');
 
 // app.get('/products', paginate.paginateProducts, productController.getAllProducts);
@@ -29,17 +29,17 @@ productRouter
 
 productRouter
     .route('/by-code/:productCode')
-    .get(productAdminController.getByCode)
-    .put(productAdminController.updateByCode)
-    .delete(productAdminController.deleteByCode);
+    .get(verifyJwt, productAdminController.getByCode)
+    .put(verifyJwt, productAdminController.updateByCode)
+    .delete(verifyJwt, productAdminController.deleteByCode);
 
 productRouter
     .route('/by-code')
-    .post(productAdminController.create);
+    .post(verifyJwt, productAdminController.create);
 
 productRouter
     .route('/by-code/:productCode/filters')
-    .get(productAdminController.getFiltersByCode)
-    .put(productAdminController.updateFilterByCode);
+    .get(verifyJwt, productAdminController.getFiltersByCode)
+    .put(verifyJwt, productAdminController.updateFilterByCode);
 
 module.exports = productRouter;

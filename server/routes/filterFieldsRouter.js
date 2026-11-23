@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { verifyJwt } = require('../middleware');
 const { filterFieldController, filterFieldAdminController } = require('../controllers');
 
 
@@ -10,14 +11,13 @@ const filterFieldsRouter = Router();
 filterFieldsRouter
   .route('/')
   .get(filterFieldController.getAllFilterFields)
-  .post(filterFieldAdminController.create);
+  .post(verifyJwt, filterFieldAdminController.create);
 
 filterFieldsRouter
   .route('/by-id/:id')
-  .get(filterFieldAdminController.getById)
-  .put(filterFieldAdminController.updateById)
-  .delete(filterFieldAdminController.deleteById);
-
+  .get(verifyJwt, filterFieldAdminController.getById)
+  .put(verifyJwt, filterFieldAdminController.updateById)
+  .delete(verifyJwt, filterFieldAdminController.deleteById);
 
 
 

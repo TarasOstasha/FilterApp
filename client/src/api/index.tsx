@@ -18,6 +18,11 @@ const axiosInstance = axios.create({
     },
 });
 
+const getAuthHeaders = () => {
+    const token = localStorage.getItem('authToken');
+    return token ? { Authorization: `Bearer ${token}` } : undefined;
+};
+
 //console.log('API_BASE:', process.env.REACT_APP_API_URL);
 
 // fetch regular products
@@ -148,6 +153,7 @@ export const uploadCSV = async (uploadType: string, formData: FormData): Promise
         const response = await axiosInstance.post(`/upload-csv/${uploadType}`, formData, {
             headers: {
                 'Content-Type': 'multipart/form-data',
+                ...getAuthHeaders(),
             },
         });
         console.log("Upload response received:", response);
@@ -170,6 +176,7 @@ export const exportData = async (type: string): Promise<AxiosResponse<Blob> | un
     try {
         return await axiosInstance.get<Blob>(`/export/${type}`, {
             responseType: 'blob',
+            headers: getAuthHeaders(),
         });
     } catch (error) {
         console.error('Error exporting data:', error);
@@ -254,11 +261,6 @@ export interface AdminCategoryPayload {
     category_id?: number | string;
     category_name: string;
 }
-
-const getAuthHeaders = () => {
-    const token = localStorage.getItem('authToken');
-    return token ? { Authorization: `Bearer ${token}` } : undefined;
-};
 
 export const fetchProductByCode = async (
     productCode: string
@@ -457,39 +459,26 @@ export const deleteCategoryByCategoryId = async (
     }
 };
 
-function getUsernameFromAuthToken(token: string): string {
-    try {
-        const payload = JSON.parse(atob(token.split('.')[1]));
-        return typeof payload.username === 'string' ? payload.username : '';
-    } catch {
-        return '';
-    }
-}
-
 export const changePassword = async (values: {
     oldPassword: string;
     newPassword: string;
     username?: string;
 }): Promise<AxiosResponse<{ message: string }> | undefined> => {
     const token = localStorage.getItem('authToken');
-    const username = values.username || (token ? getUsernameFromAuthToken(token) : '');
 
-    if (!username) {
-        toast.error('Username is required to change your password');
+    if (!token) {
+        toast.error('You must be logged in to change your password');
         return undefined;
     }
 
     try {
-        const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
-
         return await axiosInstance.post(
             '/admin/change-password',
             {
                 oldPassword: values.oldPassword,
                 newPassword: values.newPassword,
-                username,
             },
-            headers ? { headers } : undefined
+            { headers: { Authorization: `Bearer ${token}` } }
         );
     } catch (error) {
         console.error('Error changing password:', error);

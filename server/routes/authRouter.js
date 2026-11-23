@@ -1,10 +1,10 @@
 const { Router } = require('express');
 const { authController } = require('../controllers');
-const { optionalVerifyJwt } = require('../middleware');
+const { verifyJwt, loginRateLimit } = require('../middleware');
 const authRouter = Router();
 
-authRouter.post('/login', authController.login);
-authRouter.post('/change-password', optionalVerifyJwt, authController.changePassword);
+authRouter.post('/login', loginRateLimit, authController.login);
+authRouter.post('/change-password', verifyJwt, authController.changePassword);
 
 module.exports = authRouter;
 
