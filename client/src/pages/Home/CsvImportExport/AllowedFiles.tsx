@@ -206,7 +206,12 @@ const AllowedFilenamesNote: React.FC<NoteProps> = ({ file, open = false, onClose
                     </li>
                     <li className='table-responsive'>
                         <code>filter_fields.csv</code>
-                        <span className={styles.noteDesc}>for uploading filter fields</span>
+                        <span className={styles.noteDesc}>
+                            for uploading filter fields. For <code>Display Width</code> and{' '}
+                            <code>Display Height</code>, <code>allowed_values</code> does not need to
+                            be filled out manually. New dimensions are accepted as positive integers
+                            in inches, so that list does not need a new value for each width or height.
+                        </span>
                         <table className="table table-striped table-bordered table-hover align-middle text-center">
                             <thead className="table-dark">
                                 <tr>

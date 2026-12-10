@@ -1818,6 +1818,14 @@ const CsvImportExport: React.FC = () => {
                                     placeholder="e.g. 0-5000 lb,Other"
                                 />
                             </label>
+                            {(filterFieldDefForm.field_name === 'Display Width' ||
+                                filterFieldDefForm.field_name === 'Display Height') && (
+                                <p className={styles.noteDesc}>
+                                    Display Width and Display Height do not need allowed values
+                                    filled out manually. Enter new dimensions as positive integers
+                                    in inches when assigning product filter values.
+                                </p>
+                            )}
                             <label>
                                 Sort order
                                 <input
