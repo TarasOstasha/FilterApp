@@ -575,7 +575,8 @@ const CsvImportExport: React.FC = () => {
                 const first = filters[0];
                 setSelectedFilterKey(getFilterInstanceKey(first));
                 setSelectedFilterValue(
-                    first.current_value || first.allowed_values[0] || ''
+                    first.current_value ||
+                        (isDimensionFilterField(first) ? '' : first.allowed_values[0] || '')
                 );
             } else {
                 setSelectedFilterKey('');
@@ -602,6 +603,9 @@ const CsvImportExport: React.FC = () => {
     const isRangeFilterField = (field: AdminProductFilterField | undefined) =>
         field?.field_type === 'range';
 
+    const isDimensionFilterField = (field: AdminProductFilterField | undefined) =>
+        field?.field_name === 'Display Width' || field?.field_name === 'Display Height';
+
     const getFilterFieldInstanceCount = (filterFieldId: number) =>
         filterFields.filter((field) => field.filter_field_id === filterFieldId).length;
 
@@ -623,7 +627,8 @@ const CsvImportExport: React.FC = () => {
         setSelectedFilterKey(nextKey);
         const match = filterFields.find((field) => getFilterInstanceKey(field) === nextKey);
         setSelectedFilterValue(
-            match?.current_value || match?.allowed_values[0] || ''
+            match?.current_value ||
+                (isDimensionFilterField(match) ? '' : match?.allowed_values[0] || '')
         );
     };
 
@@ -684,7 +689,9 @@ const CsvImportExport: React.FC = () => {
                 0
             ) + 1;
         setSelectedFilterKey(`${selected.filter_field_id}-${nextIndex}`);
-        setSelectedFilterValue(selected.allowed_values[0] || '');
+        setSelectedFilterValue(
+            isDimensionFilterField(selected) ? '' : selected.allowed_values[0] || ''
+        );
     };
 
     const handleSaveProductFilter = async () => {
@@ -1536,18 +1543,32 @@ const CsvImportExport: React.FC = () => {
                             </button>
                         </div>
                         <label>
-                            Filter value
-                            <select
-                                value={selectedFilterValue}
-                                onChange={(e) => setSelectedFilterValue(e.target.value)}
-                                disabled={isFilterProductSaving}
-                            >
-                                {getFilterValueOptions(getSelectedFilterField()).map((value) => (
-                                    <option key={value} value={value}>
-                                        {value}
-                                    </option>
-                                ))}
-                            </select>
+                            {isDimensionFilterField(getSelectedFilterField())
+                                ? 'Filter value (inches)'
+                                : 'Filter value'}
+                            {isDimensionFilterField(getSelectedFilterField()) ? (
+                                <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={selectedFilterValue}
+                                    onChange={(e) => setSelectedFilterValue(e.target.value)}
+                                    disabled={isFilterProductSaving}
+                                    placeholder="Positive integer, inches"
+                                    aria-label={`${getSelectedFilterField()?.field_name || 'Dimension'} in inches`}
+                                />
+                            ) : (
+                                <select
+                                    value={selectedFilterValue}
+                                    onChange={(e) => setSelectedFilterValue(e.target.value)}
+                                    disabled={isFilterProductSaving}
+                                >
+                                    {getFilterValueOptions(getSelectedFilterField()).map((value) => (
+                                        <option key={value} value={value}>
+                                            {value}
+                                        </option>
+                                    ))}
+                                </select>
+                            )}
                         </label>
                         <button
                             type="button"

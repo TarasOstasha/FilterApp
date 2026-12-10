@@ -5,6 +5,10 @@ const { Op } = require('sequelize');
 const db = require('../../models');
 const pool = require('../../config/dbConfig');
 const { isProductPriceFieldName } = require('../../utils/productPriceField');
+const {
+  isDimensionFieldName,
+  validatePositiveIntegerDimension,
+} = require('../../utils/dimensionValue');
 
 const INSERT_CHUNK_SIZE = 500;
 
@@ -172,9 +176,27 @@ const collectFilterValuesForRow = (row, product_id, idToValueCol, filterFieldMap
 
     const acceptedValues = [];
     const seenValues = new Set();
+    const dimensionField = isDimensionFieldName(fieldInfo.field_name);
     for (const val of values) {
       if (seenValues.has(val)) continue;
       seenValues.add(val);
+
+      if (dimensionField) {
+        const dimensionCheck = validatePositiveIntegerDimension(val);
+        if (!dimensionCheck.ok) {
+          validationErrors.push({
+            product_id,
+            filter_field_id,
+            field_name: fieldInfo.field_name,
+            invalid_value: val,
+            error: dimensionCheck.reason,
+          });
+          rowErrors.push({ filter_value: val, reason: dimensionCheck.reason });
+          continue;
+        }
+        acceptedValues.push(dimensionCheck.value);
+        continue;
+      }
 
       if (fieldInfo.allowed_values_set.size > 0) {
         const normalizedVal = val.toLowerCase();
@@ -405,7 +427,7 @@ const processProductFiltersCsvFile = (csvFilePath) => {
         }
 
         if (validationErrors.length > 0) {
-          const errorMsg = `Import stopped: ${validationErrors.length} value(s) not found in filter_fields.`;
+          const errorMsg = `Import stopped: ${validationErrors.length} value(s) failed validation.`;
           console.error(chalk.red(errorMsg));
           reject({
             validationError: true,

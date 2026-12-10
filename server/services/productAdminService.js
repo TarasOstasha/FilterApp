@@ -2,6 +2,11 @@ const createHttpError = require('http-errors');
 const pool = require('../config/dbConfig');
 const db = require('../models');
 const { isProductPriceFieldName } = require('../utils/productPriceField');
+const {
+  isDimensionFieldName,
+  validatePositiveIntegerDimension,
+  isUnchangedHistoricalDimension,
+} = require('../utils/dimensionValue');
 
 const Product = db.Product;
 
@@ -446,6 +451,8 @@ async function updateProductFilterByCode(productCode, payload) {
     );
   }
 
+  const isDimensionField = isDimensionFieldName(fieldResult.rows[0].field_name);
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -459,6 +466,17 @@ async function updateProductFilterByCode(productCode, payload) {
     );
 
     const oldValue = existingRows.rows[valueIndex - 1]?.filter_value || '';
+
+    if (
+      isDimensionField &&
+      filterValue &&
+      !isUnchangedHistoricalDimension(filterValue, oldValue)
+    ) {
+      const dimensionCheck = validatePositiveIntegerDimension(filterValue);
+      if (!dimensionCheck.ok) {
+        throw createHttpError(400, dimensionCheck.reason);
+      }
+    }
 
     if (!oldValue && !filterValue) {
       await client.query('COMMIT');

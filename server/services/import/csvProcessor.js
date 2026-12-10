@@ -2,6 +2,10 @@ const chalk = require('chalk');
 const fs = require('fs');
 const csv = require('csv-parser');
 const pool = require('../../config/dbConfig');
+const {
+  isDimensionFieldName,
+  validateProductsCsvDimensionValue,
+} = require('../../utils/dimensionValue');
 
 const OLD_PRODUCT_IMG_PREFIX = 'https://www.xyzDisplays.com/v/vspfiles/photos';
 const NEW_PRODUCT_IMG_PREFIX = 'https://cdn4.volusion.store/wgjfq-aujvw/v/vspfiles/photos';
@@ -69,6 +73,15 @@ const processProductCsvFile = (csvFilePath) => {
             categoryRows.map((row) => row.category_id).filter((id) => id != null)
           );
 
+          const { rows: filterFieldRows } = await pool.query(
+            'SELECT id, field_name FROM filter_fields'
+          );
+          const dimensionFieldIds = new Set(
+            filterFieldRows
+              .filter((field) => isDimensionFieldName(field.field_name))
+              .map((field) => Number(field.id))
+          );
+
           for (const [product_code, rows] of productMap.entries()) {
             const {
               product_name,
@@ -107,6 +120,29 @@ const processProductCsvFile = (csvFilePath) => {
                 product_code,
                 category_ids: rawCategoryIds ?? '',
                 reason: categoryValidation.reason,
+              });
+              continue;
+            }
+
+            let invalidDimension = null;
+            for (const row of rows) {
+              const fieldId = Number(row.filter_field_id);
+              if (!dimensionFieldIds.has(fieldId)) continue;
+              if (row.filter_value == null || String(row.filter_value).trim() === '') continue;
+              const dimensionCheck = validateProductsCsvDimensionValue(row.filter_value);
+              if (!dimensionCheck.ok) {
+                invalidDimension = {
+                  filter_value: row.filter_value,
+                  reason: dimensionCheck.reason,
+                };
+                break;
+              }
+            }
+            if (invalidDimension) {
+              errorRows.push({
+                product_code,
+                filter_value: invalidDimension.filter_value,
+                reason: invalidDimension.reason,
               });
               continue;
             }
@@ -154,13 +190,17 @@ const processProductCsvFile = (csvFilePath) => {
             for (const row of rows) {
               const { filter_field_id, filter_value } = row;
 
-              const filterKey = `${filter_field_id}|${filter_value}`;
-              if (filter_field_id && filter_value && !uniqueFilters.has(filterKey)) {
+              const fieldId = Number(filter_field_id);
+              const storedFilterValue = dimensionFieldIds.has(fieldId)
+                ? validateProductsCsvDimensionValue(filter_value).value
+                : filter_value;
+              const filterKey = `${filter_field_id}|${storedFilterValue}`;
+              if (filter_field_id && storedFilterValue && !uniqueFilters.has(filterKey)) {
                 await pool.query(
                   `INSERT INTO product_filters (product_id, filter_field_id, filter_value)
                    VALUES ($1, $2, $3)
                    ON CONFLICT (product_id, filter_field_id, filter_value) DO NOTHING;`,
-                  [productId, filter_field_id, filter_value]
+                  [productId, filter_field_id, storedFilterValue]
                 );
                 uniqueFilters.add(filterKey);
               }
