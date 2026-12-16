@@ -3,10 +3,13 @@ import { fetchProductsFromAPI } from '../api';
 import {
   RANGE_FILTER_KEYS,
   SEARCH_COMMIT_DEBOUNCE_MS,
-  appendFilterValues,
   buildProductQueryParams,
   parseFiltersFromSearch,
+  resolveFiltersOnRegistry,
+  selectRegisteredFilters,
+  syncManagedSearchParams,
 } from '../utils/filterParams';
+import { useRegisteredFilterFields } from '../utils/useRegisteredFilterFields';
 import {
   FilterRangeRails,
   hasActiveFilters,
@@ -65,9 +68,44 @@ export function useVolusionFilterState({
   searchTermsRef.current = searchTerms;
   const selectedFiltersRef = useRef(selectedFilters);
   selectedFiltersRef.current = selectedFilters;
+  const pendingUrlFiltersRef = useRef<Record<string, string[]>>({});
+  const registeredNamesRef = useRef<Set<string> | null>(null);
+  const userEditedRef = useRef(false);
+  const urlAppliedRef = useRef(false);
 
   const offsetFrom = (page: number, limit: number) =>
     Math.max(0, (page - 1) * limit);
+
+  const replaceUrlIfChanged = (params: URLSearchParams) => {
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState({}, '', nextUrl);
+    }
+  };
+
+  const applyRegisteredNames = useCallback((names: Set<string>) => {
+    registeredNamesRef.current = names;
+    const next = resolveFiltersOnRegistry({
+      urlFilters: pendingUrlFiltersRef.current,
+      selectedFilters: selectedFiltersRef.current,
+      registeredFieldNames: names,
+      userEdited: userEditedRef.current,
+      urlAlreadyApplied: urlAppliedRef.current,
+    });
+    urlAppliedRef.current = true;
+    selectedFiltersRef.current = next;
+    setSelectedFilters(next);
+    replaceUrlIfChanged(
+      syncManagedSearchParams(window.location.search, {
+        registeredFieldNames: names,
+        filters: next,
+      })
+    );
+  }, []);
+
+  useRegisteredFilterFields(categoryId, applyRegisteredNames);
 
   const writeUrl = useCallback(
     (next: {
@@ -77,32 +115,20 @@ export function useVolusionFilterState({
       filters?: Record<string, string[]>;
       searchTerms?: string;
     }) => {
-      const sp = new URLSearchParams();
-
-      if (typeof next.limit === 'number') sp.set('limit', String(next.limit));
-      if (typeof next.offset === 'number') sp.set('offset', String(next.offset));
-      if (typeof next.sortBy === 'string') sp.set('sortBy', next.sortBy);
-
-      sp.delete('catId');
-
       const term =
-        next.searchTerms !== undefined
-          ? next.searchTerms.trim()
-          : searchTermsRef.current.trim();
-      if (term) sp.set('searchTerms', term);
-
+        next.searchTerms !== undefined ? next.searchTerms : searchTermsRef.current;
       const currentFilters = next.filters ?? selectedFiltersRef.current;
-      Object.entries(currentFilters).forEach(([k, arr]) => {
-        if (Array.isArray(arr) && arr.length > 0) {
-          appendFilterValues(sp, k, arr);
-        }
-      });
-
-      const qs = sp.toString();
-      const newUrl = qs
-        ? `${window.location.pathname}?${qs}`
-        : window.location.pathname;
-      window.history.replaceState({}, '', newUrl);
+      replaceUrlIfChanged(
+        syncManagedSearchParams(window.location.search, {
+          limit: next.limit,
+          offset: next.offset,
+          sortBy: next.sortBy,
+          searchTerms: term,
+          catId: null,
+          filters: currentFilters,
+          registeredFieldNames: registeredNamesRef.current,
+        })
+      );
     },
     []
   );
@@ -117,11 +143,29 @@ export function useVolusionFilterState({
     } = parseFiltersFromSearch(window.location.search);
     const urlSort: SortBy = isSortBy(urlSortRaw) ? urlSortRaw : 'most_popular';
 
+    pendingUrlFiltersRef.current = filters;
+    userEditedRef.current = false;
+    const names = registeredNamesRef.current;
+    const nextFilters = names ? selectRegisteredFilters(filters, names) : {};
+    urlAppliedRef.current = names != null;
+    selectedFiltersRef.current = nextFilters;
+
     skipSearchDebounceRef.current = true;
     setItemsPerPage(limit);
     setCurrentPage(Math.floor(offset / limit) + 1);
     setSortBy(urlSort);
-    setSelectedFilters(filters);
+    // Avoid a redundant empty update racing the allowlist apply on first load.
+    setSelectedFilters((prev) => {
+      const prevKeys = Object.keys(prev);
+      const nextKeys = Object.keys(nextFilters);
+      if (
+        prevKeys.length === nextKeys.length &&
+        nextKeys.every((key) => prev[key] === nextFilters[key])
+      ) {
+        return prev;
+      }
+      return nextFilters;
+    });
     setSearchInput(urlSearch);
     setSearchTerms(urlSearch);
     isLoadingMoreRef.current = false;
@@ -251,6 +295,7 @@ export function useVolusionFilterState({
   ]);
 
   const handleFilterChange = (filter: { field: string; value: string }) => {
+    userEditedRef.current = true;
     setIsTransitioning(true);
     isLoadingMoreRef.current = false;
     setIsLoadingMore(false);
@@ -270,6 +315,7 @@ export function useVolusionFilterState({
         if (next[field].length === 0) delete next[field];
       }
 
+      selectedFiltersRef.current = next;
       setCurrentPage(1);
       writeUrl({
         limit: itemsPerPage,
@@ -291,6 +337,7 @@ export function useVolusionFilterState({
       return;
     }
 
+    userEditedRef.current = true;
     setIsTransitioning(true);
     isLoadingMoreRef.current = false;
     setIsLoadingMore(false);
@@ -298,6 +345,7 @@ export function useVolusionFilterState({
     setSelectedFilters((prev) => {
       const next = { ...prev };
       delete next[filter.field];
+      selectedFiltersRef.current = next;
       setCurrentPage(1);
       writeUrl({
         limit: itemsPerPage,
@@ -426,6 +474,10 @@ export function useVolusionFilterState({
     isLoadingMoreRef.current = false;
     setIsLoadingMore(false);
     setHasUsedLoadMore(false);
+    pendingUrlFiltersRef.current = {};
+    userEditedRef.current = true;
+    urlAppliedRef.current = true;
+    selectedFiltersRef.current = {};
     setSelectedFilters({});
     setSearchInput('');
     setSearchTerms('');
@@ -435,8 +487,17 @@ export function useVolusionFilterState({
     setProducts([]);
     setTotalProducts(0);
     lastFetchKeyRef.current = '';
-    // Clear All resets filters + search; keep category via pathname (no query).
-    window.history.pushState({}, '', window.location.pathname);
+    // Drop owned filter/search/pagination params. Leave tracking and other unrelated keys.
+    const cleared = syncManagedSearchParams(window.location.search, {
+      dropManaged: true,
+      registeredFieldNames: registeredNamesRef.current,
+    });
+    const qs = cleared.toString();
+    window.history.pushState(
+      {},
+      '',
+      qs ? `${window.location.pathname}?${qs}` : window.location.pathname
+    );
     ensureCategoryPageAtTop();
     setTimeout(() => setIsTransitioning(false), 120);
   };

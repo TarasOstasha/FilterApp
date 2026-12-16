@@ -18,10 +18,13 @@ import {
 import {
   RANGE_FILTER_KEYS,
   SEARCH_COMMIT_DEBOUNCE_MS,
-  appendFilterValues,
   parseFiltersFromSearch,
   buildProductQueryParams,
+  resolveFiltersOnRegistry,
+  selectRegisteredFilters,
+  syncManagedSearchParams,
 } from '../../utils/filterParams';
+import { useRegisteredFilterFields } from '../../utils/useRegisteredFilterFields';
 
 interface Product {
   id: number;
@@ -56,6 +59,7 @@ const Home: React.FC = () => {
     'Display Width': 'in',
     'Display Height': 'in',
   });
+  const [registryCatId, setRegistryCatId] = useState(() => getCategoryIdFromPath());
 
   // load-more - separate from pagination
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -68,9 +72,44 @@ const Home: React.FC = () => {
   searchTermsRef.current = searchTerms;
   const selectedFiltersRef = useRef(selectedFilters);
   selectedFiltersRef.current = selectedFilters;
+  const pendingUrlFiltersRef = useRef<Record<string, string[]>>({});
+  const registeredNamesRef = useRef<Set<string> | null>(null);
+  const userEditedRef = useRef(false);
+  const urlAppliedRef = useRef(false);
   const skipSearchDebounceRef = useRef(false);
 
   const offsetFrom = (page: number, limit: number) => Math.max(0, (page - 1) * limit);
+
+  const replaceUrlIfChanged = (params: URLSearchParams) => {
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState({}, '', nextUrl);
+    }
+  };
+
+  const applyRegisteredNames = useCallback((names: Set<string>) => {
+    registeredNamesRef.current = names;
+    const next = resolveFiltersOnRegistry({
+      urlFilters: pendingUrlFiltersRef.current,
+      selectedFilters: selectedFiltersRef.current,
+      registeredFieldNames: names,
+      userEdited: userEditedRef.current,
+      urlAlreadyApplied: urlAppliedRef.current,
+    });
+    urlAppliedRef.current = true;
+    selectedFiltersRef.current = next;
+    setSelectedFilters(next);
+    replaceUrlIfChanged(
+      syncManagedSearchParams(window.location.search, {
+        registeredFieldNames: names,
+        filters: next,
+      })
+    );
+  }, []);
+
+  useRegisteredFilterFields(registryCatId, applyRegisteredNames);
 
   const writeUrl = (next: {
     limit?: number;
@@ -80,35 +119,24 @@ const Home: React.FC = () => {
     searchTerms?: string;
     catId?: string;
   }) => {
-    const sp = new URLSearchParams();
-
-    if (typeof next.limit === 'number') sp.set('limit', String(next.limit));
-    if (typeof next.offset === 'number') sp.set('offset', String(next.offset));
-    if (typeof next.sortBy === 'string') sp.set('sortBy', next.sortBy);
-
     const pathnameCatId = getCategoryIdFromPathname();
-    if (pathnameCatId) {
-      sp.delete('catId');
-    } else {
-      const catId = next.catId !== undefined ? next.catId : getCategoryIdFromPath();
-      if (catId) sp.set('catId', catId);
-    }
-
+    const catId = pathnameCatId
+      ? null
+      : (next.catId !== undefined ? next.catId : getCategoryIdFromPath()) || null;
     const term =
-      next.searchTerms !== undefined
-        ? next.searchTerms.trim()
-        : searchTermsRef.current.trim();
-    if (term) sp.set('searchTerms', term);
-
+      next.searchTerms !== undefined ? next.searchTerms : searchTermsRef.current;
     const currentFilters = next.filters || selectedFiltersRef.current;
-    Object.entries(currentFilters).forEach(([k, arr]) => {
-      if (Array.isArray(arr) && arr.length > 0) {
-        appendFilterValues(sp, k, arr);
-      }
-    });
-
-    const newUrl = `${window.location.pathname}?${sp.toString()}`;
-    window.history.replaceState({}, '', newUrl);
+    replaceUrlIfChanged(
+      syncManagedSearchParams(window.location.search, {
+        limit: next.limit,
+        offset: next.offset,
+        sortBy: next.sortBy,
+        searchTerms: term,
+        catId,
+        filters: currentFilters,
+        registeredFieldNames: registeredNamesRef.current,
+      })
+    );
   };
 
   const hydrateFromUrl = useCallback((options?: { syncCatIdToUrl?: boolean }) => {
@@ -121,12 +149,30 @@ const Home: React.FC = () => {
     } = parseFiltersFromSearch(window.location.search);
     const urlSort: SortBy = isSortBy(urlSortRaw) ? urlSortRaw : 'most_popular';
 
+    pendingUrlFiltersRef.current = filters;
+    userEditedRef.current = false;
+    const names = registeredNamesRef.current;
+    const nextFilters = names ? selectRegisteredFilters(filters, names) : {};
+    urlAppliedRef.current = names != null;
+    selectedFiltersRef.current = nextFilters;
+
     skipSearchDebounceRef.current = true;
     setItemsPerPage(limit);
     setCurrentPage(Math.floor(offset / limit) + 1);
     setLoadedCount(limit);
     setSortBy(urlSort);
-    setSelectedFilters(filters);
+    // Avoid a redundant empty update racing the allowlist apply on first load.
+    setSelectedFilters((prev) => {
+      const prevKeys = Object.keys(prev);
+      const nextKeys = Object.keys(nextFilters);
+      if (
+        prevKeys.length === nextKeys.length &&
+        nextKeys.every((key) => prev[key] === nextFilters[key])
+      ) {
+        return prev;
+      }
+      return nextFilters;
+    });
     setSearchInput(urlSearch);
     setSearchTerms(urlSearch);
     setIsLoadingMore(false);
@@ -250,6 +296,7 @@ const Home: React.FC = () => {
   }, [selectedFilters, currentPage, itemsPerPage, sortBy, searchTerms, fetchProducts]);
 
   const handleFilterChange = (filter: { field: string; value: string }) => {
+    userEditedRef.current = true;
     setIsTransitioning(true);
     setIsLoadingMore(false);
     setHasUsedLoadMore(false);
@@ -267,6 +314,7 @@ const Home: React.FC = () => {
         if (next[field].length === 0) delete next[field];
       }
 
+      selectedFiltersRef.current = next;
       setCurrentPage(1);
       setLoadedCount(itemsPerPage);
 
@@ -290,12 +338,14 @@ const Home: React.FC = () => {
       return;
     }
 
+    userEditedRef.current = true;
     setIsTransitioning(true);
     setIsLoadingMore(false);
     setHasUsedLoadMore(false);
     setSelectedFilters((prev) => {
       const next = { ...prev };
       delete next[filter.field];
+      selectedFiltersRef.current = next;
       setCurrentPage(1);
       setLoadedCount(itemsPerPage);
       writeUrl({
@@ -422,6 +472,10 @@ const Home: React.FC = () => {
     setIsTransitioning(true);
     setIsLoadingMore(false);
     setHasUsedLoadMore(false);
+    pendingUrlFiltersRef.current = {};
+    userEditedRef.current = true;
+    urlAppliedRef.current = true;
+    selectedFiltersRef.current = {};
     setSelectedFilters({});
     setSearchInput('');
     setSearchTerms('');
@@ -440,6 +494,7 @@ const Home: React.FC = () => {
   };
 
   const handleCategoryChange = () => {
+    setRegistryCatId(getCategoryIdFromPath());
     setIsTransitioning(true);
     setIsLoadingMore(false);
     setHasUsedLoadMore(false);
