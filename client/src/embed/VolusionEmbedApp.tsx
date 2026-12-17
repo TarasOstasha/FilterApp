@@ -61,12 +61,6 @@ const VolusionEmbedApp: React.FC<VolusionEmbedAppProps> = ({
 
   const sidebarContent = sidebarEl ? (
     <>
-      <MegaFilter
-        value={state.searchInput}
-        onChange={state.setSearchInput}
-        onClear={state.handleClearSearch}
-        autoFocus={false}
-      />
       <button
         type="button"
         className="xyz-embed-clear-filters"
@@ -89,6 +83,12 @@ const VolusionEmbedApp: React.FC<VolusionEmbedAppProps> = ({
   const productsContent =
     productsEl && state.filtersActive ? (
       <div className="xyz-embed-products-panel">
+        <MegaFilter
+          value={state.searchInput}
+          onChange={state.setSearchInput}
+          onClear={state.handleClearSearch}
+          autoFocus={false}
+        />
         <div className="xyz-embed-controls">
           <SortDropdown
             handleSortChange={state.handleSortChange}
