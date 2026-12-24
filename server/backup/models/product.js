@@ -484,6 +484,3 @@ class Product {
 }
 
 module.exports = Product
-
-// http://www.xyzDisplays.com/net/WebService.aspx?Login=tonyjoss1990@gmail.com&EncryptedPassword=10E3D99C2F6A05DC62ED6E81BE814668BF70F6ACC14E5DD100AC1B6D798B7927&EDI_Name=Generic\Products&
-// SELECT_Columns=p.ProductCode,p.ProductID,p.ProductName,p.Vendor_PartNo,pe.Vendor_Price,pe.ProductPrice,pe.EAN,pe.Google_Age_Group&WHERE_Column=p.ProductCode&WHERE_Value=
